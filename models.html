@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Голодная грядка — Модели людей и богов</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik+Wet+Paint&display=swap" rel="stylesheet">
+<style>
+:root{--bone:#d9c9a3;--meat:#8e1f2b;--bile:#b7c23a;--bruise:#2a1226}
+html,body{height:100%;margin:0;background:var(--bruise);color:var(--bone);font:15px "Times New Roman",serif;overflow:hidden;user-select:none}
+#view{position:relative;height:100%;width:100%;touch-action:none}
+canvas{width:100%;height:100%;display:block}
+canvas.px{image-rendering:pixelated}
+#hud{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;pointer-events:none}
+#hud>*{pointer-events:auto}
+h1{font:26px/1 "Rubik Wet Paint",serif;color:var(--bile);margin:0 12px 0 0;text-shadow:2px 2px #000}
+button{font:14px "Times New Roman",serif;background:#2a1226cc;color:var(--bone);border:2px solid var(--bone);padding:4px 10px;cursor:pointer}
+button.on{background:var(--meat);border-color:var(--bile);color:#fff}
+#info{position:absolute;left:14px;bottom:14px;max-width:440px;background:#1a0b17d8;border:2px solid var(--meat);padding:10px 14px;pointer-events:none}
+#info h2{font:24px/1.1 "Rubik Wet Paint",serif;color:var(--bile);margin:0 0 4px}
+#info p{margin:0;line-height:1.35}
+#meta{margin-top:6px;font-size:13px;color:#b8a586}
+#list{position:absolute;right:12px;top:56px;bottom:14px;width:190px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+#list button{text-align:left;padding:6px 8px}
+#list .cat{font-size:11px;color:var(--bile);margin-top:6px;text-transform:uppercase;letter-spacing:.08em}
+#hint{position:absolute;right:214px;bottom:14px;font-size:12px;color:#d9c9a3aa;pointer-events:none}
+@media(max-width:700px){#list{width:140px}#hint{display:none}#info{max-width:58vw}}
+</style>
+</head>
+<body>
+<div id="view">
+  <div id="hud">
+    <h1>Модели</h1>
+    <button id="b-ps1" class="on">PS1 270p</button>
+    <button id="b-spin" class="on">Вращать</button>
+    <button id="b-fog" class="on">Туман</button>
+    <button id="b-all">Все люди</button>
+    <button id="b-gods">Все боги</button>
+  </div>
+  <div id="list"></div>
+  <div id="info">
+    <h2 id="title"></h2>
+    <p id="desc"></p>
+    <div id="meta"></div>
+  </div>
+  <div id="hint">Тяни мышью: вращать · Колесо: зум · ←/→: переключить</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="models.js"></script>
+<script>
+const $=i=>document.getElementById(i),R=(a,b)=>a+Math.random()*(b-a);
+const ren=new THREE.WebGLRenderer({antialias:false});$('view').prepend(ren.domElement);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(60,1,.1,100);
+scene.background=new THREE.Color('#4a1e24');
+
+let ps1=true,spin=true,useFog=true;
+function resize(){
+  const w=$('view').clientWidth,h=$('view').clientHeight;
+  const s=ps1?Math.min(1,270/Math.min(w,h)):Math.min(devicePixelRatio||1,2);
+  ren.setSize(w*s,h*s,false);
+  ren.domElement.className=ps1?'px':'';
+  cam.aspect=w/h;cam.updateProjectionMatrix();
+}
+addEventListener('resize',resize);
+
+// Exact texture & shader style copied from index.html
+function tex(base,spots){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,64,64);
+for(let i=0;i<260;i++){g.fillStyle=spots[i%spots.length];g.fillRect(R(0,64)|0,R(0,64)|0,R(1,5)|0,R(1,4)|0)}
+g.strokeStyle=spots[0];for(let i=0;i<5;i++){let x=R(0,64),y=R(0,64);g.beginPath();g.moveTo(x,y);for(let j=0;j<6;j++)g.lineTo(x+=R(-9,9),y+=R(-9,9));g.stroke()}
+const t=new THREE.CanvasTexture(c);t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t}
+const T={soil:tex('#4b2a1f',['#7a2230','#2c1712','#6b4a2a']),skin:tex('#c9a08c',['#7b3b62','#d8c0a8','#9c5a55']),rot:tex('#8d9b34',['#3d4a12','#d4c43a','#5a2a4a']),meat:tex('#8e1f2b',['#4a0c18','#c4535a','#e0b9a0']),bone:tex('#d9c9a3',['#8a7a58','#efe4c6','#8e1f2b']),dark:tex('#241520',['#4a1e3a','#0e0610','#5e5441'])};
+const time={value:0},fogOn={value:1};
+function mat(t,rep=1,breath=0){return new THREE.ShaderMaterial({uniforms:{map:{value:t},time,rep:{value:rep},breath:{value:breath},fogOn},
+vertexShader:`uniform float time,breath,rep;varying vec2 a;varying float w,l,d;
+void main(){vec3 p=position;vec4 wp=modelMatrix*vec4(p,1.);
+if(breath>0.)wp.y+=breath*(sin(time*1.6+wp.x*.7+wp.z*.55)+.4*sin(time*3.3-wp.x*.9));
+vec4 c=projectionMatrix*viewMatrix*wp;vec2 n=c.xy/c.w;c.xy=floor(n*110.+.5)/110.*c.w;gl_Position=c;
+w=c.w;a=uv*rep*w;d=c.w;l=.55+.55*max(dot(normalize(mat3(modelMatrix)*normal),normalize(vec3(.4,.8,.5))),0.);}`,
+fragmentShader:`uniform sampler2D map;uniform float fogOn;varying vec2 a;varying float w,l,d;
+float b2(vec2 p){p=floor(mod(p,2.));return mod(2.*p.x+3.*p.y,4.);}
+void main(){vec3 c=texture2D(map,a/w).rgb*l;c=mix(c,vec3(.29,.12,.14),fogOn*smoothstep(14.,52.,d));
+float t=(4.*b2(gl_FragCoord.xy)+b2(gl_FragCoord.xy/2.))/16.-.5;
+gl_FragColor=vec4(floor(c*14.+t+.5)/14.,1.);}`})}
+const M={};for(const k in T)M[k]=mat(T[k]);
+function mesh(g,m,x=0,y=0,z=0,p=scene){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o}
+const box=(x,y,z)=>new THREE.BoxGeometry(x,y,z);
+const ball=r=>{const g=new THREE.IcosahedronGeometry(r,0).toNonIndexed();g.computeVertexNormals();return g};
+
+// Breathing ground
+mesh(new THREE.PlaneGeometry(70,70,40,40).rotateX(-Math.PI/2),mat(T.soil,22,.08));
+
+const lib=HPModels.createLibrary({THREE,M,mesh,box,ball});
+const stage=new THREE.Group();scene.add(stage);
+let active=[];
+let mode='single',currentId='hungryGod';
+let yaw=0.35,pitch=0.18,dist=6.5,targetX=0,targetY=1.8;
+
+function clearStage(){while(stage.children.length)stage.remove(stage.children[0]);active=[]}
+
+function showSingle(id){
+  mode='single';currentId=id;clearStage();
+  const inst=lib.create(id);stage.add(inst.group);active=[inst];
+  const isGod=inst.entry.category==='god';
+  const bb=new THREE.Box3().setFromObject(inst.group);
+  const sz=new THREE.Vector3(),ct=new THREE.Vector3();
+  bb.getSize(sz);bb.getCenter(ct);
+  const span=Math.max(sz.y*1.25,sz.x*0.9,sz.z*0.9);
+  dist=Math.max(isGod?6.8:4.0,span*1.12);
+  targetX=dist*0.07;targetY=Math.max(0.9,ct.y);yaw=0.28;pitch=isGod?0.1:0.12;
+  $('title').textContent=inst.entry.name;
+  $('desc').textContent=inst.entry.desc;
+  $('meta').textContent=(isGod?'Бог / идол':'Человек / культист')+' · '+inst.meta.tris+' треугольников · id: '+id;
+  updateButtons();
+}
+
+function showLineup(cat){
+  mode=cat;clearStage();
+  const entries=lib.catalog.filter(e=>e.category===cat);
+  const gap=cat==='god'?5.6:2.6;
+  entries.forEach((e,i)=>{
+    const inst=lib.create(e.id);
+    inst.group.position.x=(i-(entries.length-1)/2)*gap;
+    stage.add(inst.group);active.push(inst);
+  });
+  const totalTris=active.reduce((s,a)=>s+a.meta.tris,0);
+  dist=cat==='god'?24.5:12.6;targetX=cat==='god'?2.5:1.25;targetY=cat==='god'?2.4:1.65;yaw=0;pitch=0.1;
+  $('title').textContent=cat==='god'?'Все боги ('+entries.length+')':'Все люди ('+entries.length+')';
+  $('desc').textContent=entries.map(e=>e.name).join(' · ');
+  $('meta').textContent='Суммарно: '+totalTris+' треугольников';
+  updateButtons();
+}
+
+// Build sidebar list
+const list=$('list');
+for(const [cat,label] of [['person','Люди / культисты'],['god','Боги / идолы']]){
+  const hdr=document.createElement('div');hdr.className='cat';hdr.textContent=label;list.appendChild(hdr);
+  for(const e of lib.catalog.filter(x=>x.category===cat)){
+    const b=document.createElement('button');b.textContent=e.name;b.dataset.id=e.id;
+    b.onclick=()=>showSingle(e.id);list.appendChild(b);
+  }
+}
+function updateButtons(){
+  for(const b of list.querySelectorAll('button'))b.classList.toggle('on',mode==='single'&&b.dataset.id===currentId);
+  $('b-all').classList.toggle('on',mode==='person');
+  $('b-gods').classList.toggle('on',mode==='god');
+  $('b-ps1').classList.toggle('on',ps1);
+  $('b-spin').classList.toggle('on',spin);
+  $('b-fog').classList.toggle('on',useFog);
+}
+
+$('b-ps1').onclick=()=>{ps1=!ps1;resize();updateButtons()};
+$('b-spin').onclick=()=>{spin=!spin;updateButtons()};
+$('b-fog').onclick=()=>{useFog=!useFog;fogOn.value=useFog?1:0;updateButtons()};
+$('b-all').onclick=()=>showLineup('person');
+$('b-gods').onclick=()=>showLineup('god');
+
+// Orbit controls
+let drag=null;
+ren.domElement.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};ren.domElement.setPointerCapture(e.pointerId)};
+ren.domElement.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag.x)*0.008;pitch=Math.max(-0.4,Math.min(1.1,pitch+(e.clientY-drag.y)*0.006));drag={x:e.clientX,y:e.clientY}};
+ren.domElement.onpointerup=()=>{drag=null};
+ren.domElement.onwheel=e=>{dist=Math.max(2.2,Math.min(30,dist+e.deltaY*0.01))};
+addEventListener('keydown',e=>{
+  if(e.code==='ArrowRight'||e.code==='ArrowLeft'){
+    const idx=lib.catalog.findIndex(c=>c.id===currentId);
+    const next=(idx+(e.code==='ArrowRight'?1:-1)+lib.catalog.length)%lib.catalog.length;
+    showSingle(lib.catalog[next].id);
+  }
+});
+
+// Expose debug hook for automated screenshots
+window.HPPreview={showSingle,showLineup,setView(y,p,d){yaw=y;pitch=p;dist=d},setPs1(v){ps1=v;resize();updateButtons()},setSpin(v){spin=v;updateButtons()}};
+
+resize();
+const params=new URLSearchParams(location.search);
+if(params.get('mode')==='person')showLineup('person');
+else if(params.get('mode')==='god')showLineup('god');
+else showSingle(params.get('id')||'hungryGod');
+
+let last=0;
+function loop(ms){
+  requestAnimationFrame(loop);
+  const dt=Math.min((ms-last)/1000,0.05);last=ms;const t=ms/1000;time.value=t;
+  if(spin&&!drag&&mode==='single')yaw+=dt*0.45;
+  cam.position.set(
+    targetX+Math.sin(yaw)*Math.cos(pitch)*dist,
+    targetY+Math.sin(pitch)*dist,
+    Math.cos(yaw)*Math.cos(pitch)*dist
+  );
+  cam.lookAt(targetX,targetY,0);
+  for(const a of active)a.update(t,cam.position);
+  ren.render(scene,cam);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
