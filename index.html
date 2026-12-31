@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Голодная грядка</title>
+<meta name="claude:search" content="Прототип 3D-хоррора о культовой ферме в стиле PS1: от первого лица срезаешь серпом глазастые головы и кормишь ими голодного бога. Low-poly, дышащая земля, искажённые текстуры, зубастая рамка экрана.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik+Wet+Paint&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bone:#d9c9a3;--meat:#8e1f2b;--bile:#b7c23a;--bruise:#2a1226}
+html,body{height:100%;margin:0}
+body{background:var(--bruise);color:var(--bone);font:18px "Times New Roman",serif;overflow:hidden;user-select:none}
+#game{position:relative;height:100%;overflow:hidden;touch-action:none}
+canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
+.jaw{position:absolute;left:0;right:0;height:5%;background:var(--bone);pointer-events:none}
+#top{top:0;border-top:14px solid var(--meat);clip-path:polygon(0 0,100% 0,100% 30%,95% 100%,90% 30%,83% 80%,76% 30%,68% 100%,60% 30%,52% 70%,44% 30%,36% 100%,28% 30%,20% 75%,13% 30%,6% 100%,0 30%)}
+#bot{bottom:0;border-bottom:14px solid var(--meat);clip-path:polygon(0 100%,100% 100%,100% 70%,93% 0,86% 70%,79% 25%,71% 70%,64% 0,57% 70%,49% 30%,41% 70%,33% 0,25% 70%,17% 20%,10% 70%,4% 0,0 70%)}
+.n{position:absolute;bottom:13%;font:38px "Rubik Wet Paint",serif;text-shadow:3px 3px var(--meat);pointer-events:none}
+#meat{left:4%}#fed{right:4%;color:var(--bile)}
+#msg{position:absolute;top:20%;width:100%;text-align:center;text-shadow:2px 2px #000;pointer-events:none}
+#aim{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;background:var(--bile);transform:rotate(45deg)}
+#menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:8vw;background:#2a1226e8;overflow:auto}
+h1{font:clamp(38px,10vw,96px)/1 "Rubik Wet Paint",serif;color:var(--bile);margin:0}
+p{max-width:34em;line-height:1.45}
+button{align-self:flex-start;font:28px "Rubik Wet Paint",serif;background:var(--meat);color:var(--bone);border:4px ridge var(--bone);padding:8px 28px;cursor:pointer}
+label{margin-top:14px}
+</style>
+</head>
+<body>
+<div id="game">
+<div class="jaw" id="top"></div><div class="jaw" id="bot"></div>
+<div id="aim"></div><div class="n" id="meat"></div><div class="n" id="fed"></div><div id="msg"></div>
+<div id="menu">
+<h1 id="title">Голодная грядка</h1>
+<p id="text">Ты младший брат культа. Срезай здоровые головы и неси к идолу в конце поля. Зелёные больны: они убегают, а бог от них только злее. Накорми его 12 раз, пока пасть не сомкнулась.</p>
+<p>WASD или стрелки: ходить. Мышь с зажатой кнопкой: смотреть. Клик или пробел: удар. На телефоне: левый палец ходит, правый смотрит, касание бьёт.</p>
+<button id="go">Выйти в поле</button>
+<label><input type="checkbox" id="calm"> без качки экрана</label>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),R=(a,b)=>a+Math.random()*(b-a);
+const ren=new THREE.WebGLRenderer({antialias:false});$('game').prepend(ren.domElement);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(75,1,.1,80);
+scene.background=new THREE.Color('#4a1e24');scene.add(cam);cam.rotation.order='YXZ';
+function resize(){const w=$('game').clientWidth,h=$('game').clientHeight,s=Math.min(1,270/Math.min(w,h));ren.setSize(w*s,h*s,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+function tex(base,spots){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,64,64);
+for(let i=0;i<260;i++){g.fillStyle=spots[i%spots.length];g.fillRect(R(0,64)|0,R(0,64)|0,R(1,5)|0,R(1,4)|0)}
+g.strokeStyle=spots[0];for(let i=0;i<5;i++){let x=R(0,64),y=R(0,64);g.beginPath();g.moveTo(x,y);for(let j=0;j<6;j++)g.lineTo(x+=R(-9,9),y+=R(-9,9));g.stroke()}
+const t=new THREE.CanvasTexture(c);t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t}
+const T={soil:tex('#4b2a1f',['#7a2230','#2c1712','#6b4a2a']),skin:tex('#c9a08c',['#7b3b62','#d8c0a8','#9c5a55']),rot:tex('#8d9b34',['#3d4a12','#d4c43a','#5a2a4a']),meat:tex('#8e1f2b',['#4a0c18','#c4535a','#e0b9a0']),bone:tex('#d9c9a3',['#8a7a58','#efe4c6','#8e1f2b']),dark:tex('#241520',['#4a1e3a','#0e0610','#5e5441'])};
+const time={value:0};
+function mat(t,rep=1,breath=0){return new THREE.ShaderMaterial({uniforms:{map:{value:t},time,rep:{value:rep},breath:{value:breath}},
+vertexShader:`uniform float time,breath,rep;varying vec2 a;varying float w,l,d;
+void main(){vec3 p=position;vec4 wp=modelMatrix*vec4(p,1.);
+if(breath>0.)wp.y+=breath*(sin(time*1.6+wp.x*.7+wp.z*.55)+.4*sin(time*3.3-wp.x*.9));
+vec4 c=projectionMatrix*viewMatrix*wp;vec2 n=c.xy/c.w;c.xy=floor(n*110.+.5)/110.*c.w;gl_Position=c;
+w=c.w;a=uv*rep*w;d=c.w;l=.55+.55*max(dot(normalize(mat3(modelMatrix)*normal),normalize(vec3(.4,.8,.5))),0.);}`,
+fragmentShader:`uniform sampler2D map;varying vec2 a;varying float w,l,d;
+float b2(vec2 p){p=floor(mod(p,2.));return mod(2.*p.x+3.*p.y,4.);}
+void main(){vec3 c=texture2D(map,a/w).rgb*l;c=mix(c,vec3(.29,.12,.14),smoothstep(6.,30.,d));
+float t=(4.*b2(gl_FragCoord.xy)+b2(gl_FragCoord.xy/2.))/16.-.5;
+gl_FragColor=vec4(floor(c*14.+t+.5)/14.,1.);}`})}
+const M={};for(const k in T)M[k]=mat(T[k]);
+function mesh(g,m,x=0,y=0,z=0,p=scene){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o}
+const box=(x,y,z)=>new THREE.BoxGeometry(x,y,z);
+const ball=r=>{const g=new THREE.IcosahedronGeometry(r,0).toNonIndexed();g.computeVertexNormals();return g};
+
+mesh(new THREE.PlaneGeometry(70,70,48,48).rotateX(-Math.PI/2),mat(T.soil,22,.14));
+for(let i=0;i<46;i++){const a=i/46*6.283,h=R(2,7);const s=mesh(new THREE.ConeGeometry(R(.4,1.1),h,4),i%3?M.dark:M.bone,Math.cos(a)*27,h/2-.3,Math.sin(a)*27);s.rotation.set(R(-.3,.3),R(0,3),R(-.3,.3))}
+const idol=new THREE.Group();idol.position.set(0,0,-15);scene.add(idol);
+mesh(box(5,1,3),M.dark,0,.5,0,idol);mesh(ball(2.2),M.meat,0,3,0,idol);
+for(let i=-3;i<=3;i++)mesh(new THREE.ConeGeometry(.22,.9,4),M.bone,i*.45,2.2,1.9,idol).rotation.x=Math.PI;
+const bigEye=mesh(ball(.8),M.bone,0,3.8,1.7,idol);mesh(ball(.3),M.dark,0,0,.7,bigEye);
+
+const crops=[];
+function sprout(c){c.sick=Math.random()<.25;c.dead=0;const g=c.g;g.visible=true;g.position.set(c.x,0,c.z);
+c.stem.material=c.sick?M.rot:M.meat;c.skull.material=c.sick?M.rot:M.skin;c.wart.visible=c.sick}
+for(let i=0;i<24;i++){const g=new THREE.Group();scene.add(g);
+const stem=mesh(new THREE.CylinderGeometry(.09,.2,1.1,5),M.meat,0,.55,0,g),head=new THREE.Group();head.position.y=1.3;g.add(head);
+const skull=mesh(ball(.4),M.skin,0,0,0,head),wart=mesh(ball(.2),M.rot,.3,.3,0,head);
+for(const s of[-1,1]){const e=mesh(ball(.11),M.bone,s*.15,.06,.33,head);mesh(ball(.05),M.dark,0,0,.1,e)}
+const c={g,head,stem,skull,wart,x:(i%6-2.5)*3.2+R(-.6,.6),z:(i/6|0)*3.4-8+R(-.6,.6)};sprout(c);crops.push(c)}
+
+const sickle=new THREE.Group();cam.add(sickle);sickle.position.set(.4,-.38,-.7);
+mesh(box(.07,.4,.07),M.dark,0,0,0,sickle);
+for(let i=0;i<6;i++){const a=i*.45;mesh(box(.14,.06-i*.007,.03),M.bone,-.17+Math.cos(a)*.17,.2+Math.sin(a)*.2,0,sickle).rotation.z=a+1.57}
+const gibs=[];for(let i=0;i<60;i++){const o=mesh(box(.14,.1,.12),M.meat);o.visible=false;gibs.push({o,v:new THREE.Vector3()})}
+let gi=0;function burst(p,m){for(let i=0;i<14;i++){const b=gibs[gi++%60];b.o.visible=true;b.o.material=m;b.o.position.set(p.x,1.3,p.z);b.v.set(R(-3,3),R(1,6),R(-3,3))}}
+
+let meat,rot,fed,hunger,run=false,swing=0,msgT=0;
+const say=s=>{$('msg').textContent=s;msgT=3};
+function start(){meat=rot=fed=0;hunger=10;cam.position.set(0,1.6,13);cam.rotation.set(0,0,0);crops.forEach(sprout);run=true;$('menu').style.display='none';say('Бог проголодался.')}
+function end(t,s){run=false;$('title').textContent=t;$('text').textContent=s;$('go').textContent='Начать заново';$('menu').style.display='';if(document.exitPointerLock)document.exitPointerLock()}
+$('go').onclick=start;
+$('calm').checked=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function hit(){if(!run||swing>0)return;swing=.35;const f=new THREE.Vector3();cam.getWorldDirection(f);f.y=0;f.normalize();
+for(const c of crops){if(c.dead)continue;const v=c.g.position.clone().sub(cam.position);v.y=0;
+if(v.length()<2.6&&v.normalize().dot(f)>.7){burst(c.g.position,c.sick?M.rot:M.meat);c.g.visible=false;c.dead=9;
+if(c.sick){rot++;say('Гнилая голова. Неси осторожно, бог обидится.')}else meat++;break}}}
+
+const keys={},pts={};
+addEventListener('keydown',e=>{keys[e.code]=1;if(e.code==='Space'){e.preventDefault();hit()}});
+addEventListener('keyup',e=>keys[e.code]=0);
+function look(x,y){cam.rotation.y-=x*.004;cam.rotation.x=Math.max(-1.2,Math.min(1.2,cam.rotation.x-y*.004))}
+const el=ren.domElement;
+el.onpointerdown=e=>{pts[e.pointerId]={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,m:0,walk:e.pointerType==='touch'&&e.clientX<innerWidth/2};el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{const p=pts[e.pointerId];if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;p.m+=Math.abs(dx)+Math.abs(dy);if(!p.walk)look(dx,dy)};
+el.onpointerup=e=>{const p=pts[e.pointerId];if(p&&p.m<10)hit();delete pts[e.pointerId]};
+el.onpointercancel=e=>delete pts[e.pointerId];
+
+let last=0;
+function loop(ms){requestAnimationFrame(loop);const dt=Math.min((ms-last)/1000,.05);last=ms;time.value=ms/1000;
+if(run){let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+for(const p of Object.values(pts))if(p.walk){f=Math.max(-1,Math.min(1,(p.sy-p.y)/50));s=Math.max(-1,Math.min(1,(p.x-p.sx)/50))}
+const y=cam.rotation.y,v=4.5*dt;cam.position.x+=(-Math.sin(y)*f+Math.cos(y)*s)*v;cam.position.z+=(-Math.cos(y)*f-Math.sin(y)*s)*v;
+const r=Math.hypot(cam.position.x,cam.position.z);if(r>24){cam.position.x*=24/r;cam.position.z*=24/r}
+const calm=$('calm').checked;cam.position.y=1.6+(!calm&&(f||s)?Math.sin(ms/90)*.07:0);cam.rotation.z=calm?0:Math.sin(ms/900)*.015;
+if((meat||rot)&&cam.position.distanceTo(idol.position)<5){fed+=meat;hunger=Math.max(0,hunger-meat*12+rot*20);say(rot?'Бог давится гнилью и злится.':'Бог жуёт. Пасть приоткрылась.');meat=rot=0}
+hunger+=dt*1.3;
+for(const c of crops){if(c.dead){if((c.dead-=dt)<=0){c.dead=0;sprout(c)}continue}
+const p=c.g.position,dx=cam.position.x-p.x,dz=cam.position.z-p.z,d=Math.hypot(dx,dz);
+const want=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(want-c.head.rotation.y),Math.cos(want-c.head.rotation.y));c.head.rotation.y+=diff*dt*2;
+if(c.sick){c.head.position.x=Math.sin(ms/40+c.x)*.03;if(d<5&&Math.hypot(p.x,p.z)<23){p.x-=dx/d*2.6*dt;p.z-=dz/d*2.6*dt;p.y=Math.abs(Math.sin(ms/110))*.25}}else c.head.position.x=0}
+if(fed>=12)end('Бог сыт','Пасть закрылась мирно. Старшие братья впервые смотрят на тебя с уважением.');
+else if(hunger>=100)end('Бог съел тебя','Пасть сомкнулась. Накормлено голов: '+fed+'.')}
+for(const b of gibs)if(b.o.visible&&b.o.position.y>.08){b.v.y-=14*dt;b.o.position.addScaledVector(b.v,dt);b.o.rotation.x+=dt*7}
+swing=Math.max(0,swing-dt);const k=Math.sin(swing/.35*Math.PI);sickle.rotation.set(-k*.9,0,k*1.3);
+bigEye.lookAt(cam.position);
+const h=5+Math.min(hunger||0,100)*.32+'%';$('top').style.height=$('bot').style.height=h;
+$('meat').textContent=run?'мясо '+meat+(rot?' гниль '+rot:''):'';$('fed').textContent=run?fed+'/12':'';
+if((msgT-=dt)<=0)$('msg').textContent='';
+ren.render(scene,cam)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
